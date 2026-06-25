@@ -18,3 +18,7 @@ fastmrz==1.2.0
 
 # PDF report
 reportlab==4.2.2
+
+# Google Cloud storage (Firestore + Cloud Storage)
+google-cloud-firestore==2.19.0
+google-cloud-storage==2.18.2
