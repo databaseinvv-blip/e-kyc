@@ -1,0 +1,31 @@
+# ---- Python / backend ----
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# ---- Node / frontend ----
+node_modules/
+/frontend/build/
+npm-debug.log*
+
+# ---- Environment / secrets (NEVER commit) ----
+.env
+.env.local
+.env*.local
+*-service-account.json
+gcp-key.json
+serviceAccount*.json
+
+# ---- Captured KYC data (NEVER commit personal data) ----
+backend/uploads/*
+backend/reports/*
+!backend/uploads/.gitkeep
+!backend/reports/.gitkeep
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

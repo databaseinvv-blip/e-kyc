@@ -1,0 +1,11 @@
+# Don't copy these into the Cloud Run image.
+__pycache__/
+*.pyc
+venv/
+.venv/
+uploads/*
+reports/*
+!uploads/.gitkeep
+!reports/.gitkeep
+.env
+*.md

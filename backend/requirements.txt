@@ -1,0 +1,20 @@
+# Core API
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+python-multipart==0.0.9
+
+# OCR
+easyocr==1.7.1
+opencv-python-headless==4.10.0.84
+Pillow==10.4.0
+numpy==1.26.4
+
+# Face matching + liveness
+deepface==0.0.93
+tf-keras==2.17.0
+
+# Passport MRZ parsing
+fastmrz==1.2.0
+
+# PDF report
+reportlab==4.2.2
