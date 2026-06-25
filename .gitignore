@@ -23,6 +23,9 @@ backend/uploads/*
 backend/reports/*
 !backend/uploads/.gitkeep
 !backend/reports/.gitkeep
+backend/tmp/
+backend/submissions_local.json
+backend/sessions_local.json
 
 # ---- OS / editor ----
 .DS_Store

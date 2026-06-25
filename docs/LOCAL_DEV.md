@@ -25,9 +25,14 @@ npm install
 ```cmd
 cd backend
 venv\Scripts\activate
+set ADMIN_TOKEN=devsecret
 uvicorn main:app --reload --port 8000
 ```
 Wait for `Application startup complete.`
+
+> `ADMIN_TOKEN` protects the `/api/admin/*` endpoints. If it's not set, the
+> admin API is disabled (returns 503) and the admin page can't load. Use any
+> value locally; the admin page at http://localhost:3000/admin will ask for it.
 
 ### Window 2 — frontend
 ```cmd

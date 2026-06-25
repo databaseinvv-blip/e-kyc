@@ -54,12 +54,39 @@ Notes:
 
 ## Step 4 — Allow the frontend origin on the backend (CORS)
 
-The backend currently allows all origins (fine for prototype). For production,
-restrict it in `backend/main.py`:
-```python
-allow_origins=["https://e-kyc.vercel.app"],
+The backend reads allowed browser origins from the `ALLOWED_ORIGINS`
+environment variable (comma-separated). If unset, it defaults to localhost
+dev origins. Set it to your Vercel URL when deploying — no code change needed:
+
+```cmd
+gcloud run services update ekyc-backend ^
+  --region asia-southeast1 ^
+  --set-env-vars ALLOWED_ORIGINS=https://e-kyc.vercel.app
 ```
-Redeploy the backend after changing.
+
+To allow several origins (e.g. a preview domain too), comma-separate them:
+```
+ALLOWED_ORIGINS=https://e-kyc.vercel.app,https://e-kyc-preview.vercel.app
+```
+
+> Setting `ALLOWED_ORIGINS=*` re-opens the API to every site. It's only a
+> temporary escape hatch for debugging, never for production.
+
+### Protect the admin endpoints (ADMIN_TOKEN)
+
+The `/api/admin/*` endpoints expose personal data, so they require a shared
+secret via the `ADMIN_TOKEN` env var. If it's unset the admin API is disabled
+(returns 503). Set it to a strong random value:
+
+```cmd
+gcloud run services update ekyc-backend ^
+  --region asia-southeast1 ^
+  --set-env-vars ADMIN_TOKEN=<a-long-random-secret>
+```
+
+The admin page at `https://e-kyc.vercel.app/admin` will prompt for this token
+once and keep it for the browser session. You can set both env vars in one
+command by comma-separating them after `--set-env-vars`.
 
 ## Step 5 — Test the deployed app
 
@@ -74,11 +101,23 @@ Redeploy the backend after changing.
 - `git push` -> Vercel auto-redeploys the frontend.
 - Re-run the `gcloud run deploy` command when the backend changes.
 
-## Next (data layer — planned)
+## Data layer
 
-Right now sessions are in memory and files are on the container's local disk
-(which is ephemeral on Cloud Run — lost when the instance restarts). The next
-build step is to store:
-- captured images + PDFs in **Google Cloud Storage**
-- session records in **Firestore**
-This is required before any real use, and for PDPA-compliant retention/deletion.
+Both finished submissions AND in-progress sessions are stored in the shared
+persistent backend (Firestore + Cloud Storage when `GCS_BUCKET` is set, local
+files + JSON otherwise — see `storage.py`). This means a verification survives
+a backend restart and can be continued by any Cloud Run instance, not just the
+one that started it. Captured images are uploaded to shared storage at each
+step and re-fetched as needed; the container's local disk is only scratch space.
+
+To enable cloud storage, set `GCS_BUCKET` (and grant the service account
+Firestore + Storage access):
+```cmd
+gcloud run services update ekyc-backend ^
+  --region asia-southeast1 ^
+  --set-env-vars GCS_BUCKET=your-bucket-name
+```
+See `docs/GCP_DATA_SETUP.md` for the bucket + Firestore setup.
+
+> Still to do for production: PDPA-compliant retention/deletion (auto-expire
+> raw images, purge sessions), and stronger liveness / document authenticity.

@@ -21,6 +21,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 LOCAL_UPLOADS = os.path.join(BASE, "uploads")
 LOCAL_REPORTS = os.path.join(BASE, "reports")
 LOCAL_DB = os.path.join(BASE, "submissions_local.json")
+LOCAL_SESSIONS_DB = os.path.join(BASE, "sessions_local.json")
 os.makedirs(LOCAL_UPLOADS, exist_ok=True)
 os.makedirs(LOCAL_REPORTS, exist_ok=True)
 
@@ -89,19 +90,43 @@ def get_file_bytes(stored_path: str) -> Optional[bytes]:
     return None
 
 
+def localize(stored_key: str, dest_path: str) -> Optional[str]:
+    """
+    Ensure a previously saved file is available on the local disk at
+    dest_path, downloading from cloud storage if needed. Returns dest_path,
+    or None if the source is missing. Used between flow steps so any instance
+    can re-read images the previous step uploaded.
+    """
+    data = get_file_bytes(stored_key)
+    if data is None:
+        return None
+    os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+    with open(dest_path, "wb") as f:
+        f.write(data)
+    return dest_path
+
+
 # ---------------------------------------------------------------------------
 # Submission records
 # ---------------------------------------------------------------------------
-def _local_load() -> dict:
-    if os.path.exists(LOCAL_DB):
-        with open(LOCAL_DB, "r", encoding="utf-8") as f:
+def _json_load(path: str) -> dict:
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
     return {}
 
 
-def _local_save(data: dict):
-    with open(LOCAL_DB, "w", encoding="utf-8") as f:
+def _json_save(path: str, data: dict):
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, default=str)
+
+
+def _local_load() -> dict:
+    return _json_load(LOCAL_DB)
+
+
+def _local_save(data: dict):
+    _json_save(LOCAL_DB, data)
 
 
 def save_submission(reference_id: str, record: dict):
@@ -148,3 +173,58 @@ def list_submissions() -> list:
     data = list(_local_load().values())
     data.sort(key=lambda r: r.get("created_at", ""), reverse=True)
     return data
+
+
+# ---------------------------------------------------------------------------
+# In-progress session state
+#
+# Holds the working data for a capture that hasn't been finalized yet (OCR
+# result, storage keys for the captured images, status). Kept in the SAME
+# persistent backend as submissions so a session survives a backend restart
+# and can be resumed by ANY Cloud Run instance — not just the one that started
+# it. Cleared on submit.
+# ---------------------------------------------------------------------------
+def save_session(reference_id: str, data: dict):
+    """Create or overwrite the working state for a session."""
+    data["reference_id"] = reference_id
+    data.setdefault("created_at", datetime.datetime.utcnow().isoformat())
+    data["updated_at"] = datetime.datetime.utcnow().isoformat()
+    if _USE_CLOUD:
+        _db.collection("sessions").document(reference_id).set(data)
+        return
+    d = _json_load(LOCAL_SESSIONS_DB)
+    d[reference_id] = data
+    _json_save(LOCAL_SESSIONS_DB, d)
+
+
+def update_session(reference_id: str, fields: dict):
+    """Merge fields into an existing session's working state."""
+    fields["updated_at"] = datetime.datetime.utcnow().isoformat()
+    if _USE_CLOUD:
+        _db.collection("sessions").document(reference_id).set(fields, merge=True)
+        return
+    d = _json_load(LOCAL_SESSIONS_DB)
+    if reference_id in d:
+        d[reference_id].update(fields)
+    else:
+        fields["reference_id"] = reference_id
+        d[reference_id] = fields
+    _json_save(LOCAL_SESSIONS_DB, d)
+
+
+def get_session(reference_id: str) -> Optional[dict]:
+    if _USE_CLOUD:
+        doc = _db.collection("sessions").document(reference_id).get()
+        return doc.to_dict() if doc.exists else None
+    return _json_load(LOCAL_SESSIONS_DB).get(reference_id)
+
+
+def delete_session(reference_id: str):
+    """Remove the working state once the session is finalized."""
+    if _USE_CLOUD:
+        _db.collection("sessions").document(reference_id).delete()
+        return
+    d = _json_load(LOCAL_SESSIONS_DB)
+    if reference_id in d:
+        del d[reference_id]
+        _json_save(LOCAL_SESSIONS_DB, d)
